@@ -165,6 +165,8 @@ class FAT12Image:
         Extracts the BIOS Parameter Block (BPB) and Extended BPB fields to initialize
         filesystem parameters like sector size, cluster size, FAT location, and root directory location.
         """
+        nobootsector = 0
+
         with open(self.image_path, 'rb') as f:
             boot_sector = f.read(512)
             
@@ -172,39 +174,75 @@ class FAT12Image:
             logger.critical(f"Image file too small: {len(boot_sector)} bytes")
             raise FAT12Error("Image file too small to contain boot sector")
 
-        try:
-            # Parse BPB (BIOS Parameter Block)
-            self.oem_name = boot_sector[3:11].decode('ascii', errors='ignore').rstrip()
-            self.bytes_per_sector = struct.unpack('<H', boot_sector[11:13])[0]
-            self.sectors_per_cluster = boot_sector[13]
-            self.reserved_sectors = struct.unpack('<H', boot_sector[14:16])[0]
-            self.num_fats = boot_sector[16]
-            self.root_entries = struct.unpack('<H', boot_sector[17:19])[0]
-            total_sectors_short = struct.unpack('<H', boot_sector[19:21])[0]
+        # Check the Media Descriptor in the boot sector
+        if boot_sector[21] < 0xF0:
+            nobootsector = 1
 
-            self.media_descriptor = boot_sector[21]
+        if nobootsector != 1:
+            try:
+                # Parse BPB (BIOS Parameter Block)
+                self.oem_name = boot_sector[3:11].decode('ascii', errors='ignore').rstrip()
+                self.bytes_per_sector = struct.unpack('<H', boot_sector[11:13])[0]
+                self.sectors_per_cluster = boot_sector[13]
+                self.reserved_sectors = struct.unpack('<H', boot_sector[14:16])[0]
+                self.num_fats = boot_sector[16]
+                self.root_entries = struct.unpack('<H', boot_sector[17:19])[0]
+                total_sectors_short = struct.unpack('<H', boot_sector[19:21])[0]
 
-            self.sectors_per_fat = struct.unpack('<H', boot_sector[22:24])[0]
+                self.media_descriptor = boot_sector[21]
 
-            self.sectors_per_track = struct.unpack('<H', boot_sector[24:26])[0]
-            self.number_of_heads = struct.unpack('<H', boot_sector[26:28])[0]
-            self.hidden_sectors = struct.unpack('<I', boot_sector[28:32])[0]
+                self.sectors_per_fat = struct.unpack('<H', boot_sector[22:24])[0]
 
-            if total_sectors_short != 0:
-                self.total_sectors = total_sectors_short
-            else:
-                self.total_sectors = struct.unpack('<I', boot_sector[32:36])[0]
+                self.sectors_per_track = struct.unpack('<H', boot_sector[24:26])[0]
+                self.number_of_heads = struct.unpack('<H', boot_sector[26:28])[0]
+                self.hidden_sectors = struct.unpack('<I', boot_sector[28:32])[0]
 
-            # Parse Extended BPB
-            self.drive_number = boot_sector[36]
-            self.reserved_ebpb = boot_sector[37]
-            self.boot_signature = boot_sector[38]
-            self.volume_id = struct.unpack('<I', boot_sector[39:43])[0]
-            self.volume_label = boot_sector[43:54].decode('ascii', errors='ignore').rstrip()
-            self.fs_type_label = boot_sector[54:62].decode('ascii', errors='ignore').rstrip()
-        except struct.error as e:
-            logger.critical(f"Failed to parse boot sector: {e}")
-            raise FAT12Error(f"Invalid boot sector format: {e}")
+                if total_sectors_short != 0:
+                    self.total_sectors = total_sectors_short
+                else:
+                    self.total_sectors = struct.unpack('<I', boot_sector[32:36])[0]
+
+                # Parse Extended BPB
+                self.drive_number = boot_sector[36]
+                self.reserved_ebpb = boot_sector[37]
+                self.boot_signature = boot_sector[38]
+                self.volume_id = struct.unpack('<I', boot_sector[39:43])[0]
+                self.volume_label = boot_sector[43:54].decode('ascii', errors='ignore').rstrip()
+                self.fs_type_label = boot_sector[54:62].decode('ascii', errors='ignore').rstrip()
+            except struct.error as e:
+                logger.critical(f"Failed to parse boot sector: {e}")
+                nobootsector = 1
+                #raise FAT12Error(f"Invalid boot sector format: {e}")
+
+        if nobootsector == 1:
+            # No BIOS parameter block, then read the Media Descriptor byte from FAT
+            with open(self.image_path, 'rb') as f:
+                f.seek(512, os.SEEK_SET)
+                self.media_descriptor = f.read(1)[0]
+
+            fmt_key = 'UNKNOWN MEDIA'
+            for key, fmt in self.FORMATS.items():
+                if fmt['media_descriptor'] == self.media_descriptor:
+                    fmt_key = key
+                    break
+                # Both 720K and 1.2MB formats have 0xF9 as the Media Descriptor
+            if fmt_key not in self.FORMATS:
+                raise FAT12Error(f"Unknown format.")
+            
+            fmt = self.FORMATS[fmt_key]
+            self.oem_name = 'n/a'
+            self.bytes_per_sector = 512
+            self.sectors_per_cluster = fmt['sectors_per_cluster']
+            self.reserved_sectors = fmt['reserved_sectors']
+            self.num_fats = 2
+            self.root_entries = fmt['root_entries']
+            self.total_sectors_short = fmt['total_sectors']
+            self.total_sectors = self.total_sectors_short
+            #self.media_descriptor = fmt['media_descriptor']
+            self.sectors_per_fat = fmt['sectors_per_fat']
+            self.sectors_per_track = fmt['sectors_per_track']
+            self.number_of_heads = fmt['heads']
+            self.hidden_sectors = fmt['hidden_sectors']
 
         # Fixed Regions (Calculations)
         self.fat_start = self.reserved_sectors * self.bytes_per_sector
