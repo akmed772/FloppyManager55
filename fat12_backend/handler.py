@@ -103,6 +103,18 @@ class FAT12Image:
             'reserved_sectors': 1,
             'hidden_sectors': 0
         },
+        '640KB': {
+            'name': '5.25" Quad Density (640 KB)',
+            'total_sectors': 1280,
+            'sectors_per_cluster': 2,
+            'sectors_per_track': 8,
+            'heads': 2,
+            'root_entries': 112,
+            'media_descriptor': 0xFB,
+            'sectors_per_fat': 2,
+            'reserved_sectors': 1,
+            'hidden_sectors': 0
+        },
         '1.2MB': {
             'name': '5.25" High Density (1.2 MB)',
             'total_sectors': 2400,
