@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Stephen P Smith
 # MIT License
 
-about_html = """<h2>FloppyManager</h2>
+about_html = """<h2>FloppyManager55</h2>
 
         <p>A modern tool for managing files on FAT12 floppy disk images with VFAT long filename support.</p>
 
@@ -72,5 +72,6 @@ about_html = """<h2>FloppyManager</h2>
         </tr>
         </table>
 
-        <p align="center"><small>© 2026 Stephen P Smith | MIT License</small></p>
+        <p align="center"><small>© 2026 Akamaki | MIT License</small></p>
+        <p align="center"><small>Original © 2026 Stephen P Smith</small></p>
         """

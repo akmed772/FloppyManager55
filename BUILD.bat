@@ -111,4 +111,3 @@ echo   - Make sure all files are in same folder
 echo.
 
 :build_success
-pause

@@ -141,7 +141,7 @@ class FloppyManagerWindow(QMainWindow):
 
     def setup_ui(self):
         """Create the user interface"""
-        self.setWindowTitle("FloppyManager")
+        self.setWindowTitle("FloppyManager55")
         self.setGeometry(400, 200, 620, 500)
 
         # Set window icon if available
