@@ -603,7 +603,7 @@ def create_directory(fs, dir_name: str, parent_cluster: int = None, use_numeric_
         raise FAT12Error(f"Directory '{dir_name}' already exists")
 
     existing_names = get_existing_83_names_in_directory(fs, parent_cluster)
-    short_name_83 = generate_83_name(dir_name, existing_names, use_numeric_tail)
+    short_name_83 = generate_83_name(dir_name, fs.encode_name, existing_names, use_numeric_tail)
     short_name_bytes = short_name_83.encode(fs.encode_name)[:DIR_SHORT_NAME_LEN]
     
     short_with_dot = format_83_name(short_name_83)
@@ -631,6 +631,10 @@ def create_directory(fs, dir_name: str, parent_cluster: int = None, use_numeric_
     entry[0:11] = short_name_bytes
     entry[DIR_ATTR_OFFSET] = 0x10
     entry[26:28] = struct.pack('<H', dir_cluster)
+    
+    # Handling 0xE5 lead byte.
+    if entry[0] == 0xE5:
+        entry[0] = 0x05
     
     write_directory_entries(fs, parent_cluster, entry_index, lfn_entries, entry)
     initialize_directory(fs, dir_cluster, parent_cluster)
@@ -794,7 +798,7 @@ def rename_entry(fs, entry: dict, new_name: str, use_numeric_tail: bool = False)
         existing_names.remove(current_name_11)
 
     # Generate and format new 8.3 name (11 bytes raw)
-    short_name_11 = generate_83_name(new_name, existing_names, use_numeric_tail)
+    short_name_11 = generate_83_name(new_name, fs.encode_name, existing_names, use_numeric_tail)
     
     try:
         raw_short_name = short_name_11.encode(fs.encode_name)[:DIR_SHORT_NAME_LEN]
@@ -877,6 +881,10 @@ def rename_entry(fs, entry: dict, new_name: str, use_numeric_tail: bool = False)
         new_short_entry = original_entry_data
         new_short_entry[0:DIR_SHORT_NAME_LEN] = raw_short_name # Update 8.3 name
 
+        # Handling 0xE5 lead byte.
+        if new_short_entry[0] == 0xE5:
+            new_short_entry[0] = 0x05
+            
         short_entry_idx = write_start_index + len(new_lfn_entries)
         offset = get_entry_offset(fs, parent_cluster, short_entry_idx, fat_data)
         f.seek(offset)
@@ -902,7 +910,7 @@ def predict_short_name(fs, long_name: str, use_numeric_tail: bool = False, paren
         The predicted 11-character 8.3 short name (no dot).
     """
     existing_names = get_existing_83_names_in_directory(fs, parent_cluster)
-    return generate_83_name(long_name, existing_names, use_numeric_tail)
+    return generate_83_name(long_name, fs.encode_name, existing_names, use_numeric_tail)
 
 def find_entry_by_83_name(fs, target_83_name: str) -> Optional[dict]:
     """Find a directory entry by its 11-character 8.3 name (no dot)"""

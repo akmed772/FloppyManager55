@@ -113,14 +113,33 @@ def is_valid_83_char(char: str) -> bool:
     # Valid characters: A-Z, 0-9, and special chars
     # Windows allows: ! # $ % & ' ( ) - @ ^ _ ` { } ~
     # Windows does NOT allow: space + , . ; = [ ]
-    if char.isalnum() and char.isascii():
+    invalid_special = " +,.;=[]*+|:\"\\<>?/"
+    if char in invalid_special:
+        return False
+    # Is the char in multi-byte?
+    if len(char.encode('utf-8')) > 1:
+        return True
+    if char.isalnum():
         return True
     valid_special = "!#$%&'()-@^_`{}~"
     return char in valid_special
 
 
+def truncate_mbcs_char(instr: str, encode_name: str, length: int) -> str:
+    s = instr.encode(encode_name)
+    s = s[0:length]
+    s = s.decode(encode_name, 'ignore')
+    #s = "".join(c for c in s if is_valid_83_char(c))
+    return s
+
+def ljust_mbcs_char(instr: str, encode_name: str, length: int) -> str:
+    s = instr.encode(encode_name)
+    s = s.ljust(length)
+    s = s.decode(encode_name, 'ignore')
+    return s
+
 def generate_83_name(
-    long_name: str, existing_names: List[str] = None, use_numeric_tail: bool = False
+    long_name: str, encode_name: str, existing_names: List[str] = None, use_numeric_tail: bool = False
 ) -> str:
     """Generate a valid 8.3 filename from a long filename (Windows-compatible behavior)
 
@@ -155,13 +174,18 @@ def generate_83_name(
     # Remove leading and trailing spaces/dots
     name = name.strip(" .")
     ext = ext.strip(" .")
+    # logger.info(f"{name} {ext}")
 
     # Remove invalid characters (including spaces)
     name = "".join(c for c in name if is_valid_83_char(c))
     ext = "".join(c for c in ext if is_valid_83_char(c))
+    # logger.info(f"{name} {ext}")
 
     # Take first 3 characters of extension
-    ext = ext[:3]
+    #ext = ext[:3]
+    name = truncate_mbcs_char(name, encode_name, 8)
+    ext = truncate_mbcs_char(ext, encode_name, 3)
+    # logger.info(f"{name} {ext}")
 
     # Check if original name is already valid 8.3
     # Valid 8.3 means:
@@ -172,30 +196,37 @@ def generate_83_name(
     original_name_upper = path_obj.stem.upper()
     original_ext_upper = path_obj.suffix.lstrip(".").upper()
 
+    # is_already_valid_83 = (
+    #     1 <= len(original_name_upper) <= 8
+    #     and 0 <= len(original_ext_upper) <= 3
+    #     and " " not in original_name_upper
+    #     and " " not in original_ext_upper
+    #     and "." not in original_name_upper
+    #     and "." not in original_ext_upper
+    #     and all(is_valid_83_char(c) for c in original_name_upper)
+    #     and all(is_valid_83_char(c) for c in original_ext_upper)
+    # )
+
+    # if is_already_valid_83:
+    #     # Just uppercase and pad - no numeric tail needed
+    #     base_name = original_name_upper[:8].ljust(8)
+    #     ext_name = original_ext_upper[:3].ljust(3)
+    #     candidate = base_name + ext_name
+    #     logger.info(f"{candidate}")
+    #     if candidate not in existing_names or not use_numeric_tail:
+    #         return candidate
     is_already_valid_83 = (
-        1 <= len(original_name_upper) <= 8
-        and 0 <= len(original_ext_upper) <= 3
-        and " " not in original_name_upper
-        and " " not in original_ext_upper
-        and "." not in original_name_upper
-        and "." not in original_ext_upper
-        and all(is_valid_83_char(c) for c in original_name_upper)
-        and all(is_valid_83_char(c) for c in original_ext_upper)
+        original_name_upper == name
+        and original_ext_upper == ext
     )
-
-    if is_already_valid_83:
-        # Just uppercase and pad - no numeric tail needed
-        base_name = original_name_upper[:8].ljust(8)
-        ext_name = original_ext_upper[:3].ljust(3)
-        candidate = base_name + ext_name
-        if candidate not in existing_names or not use_numeric_tail:
-            return candidate
-
     # Name needs modification
-    if not use_numeric_tail:
+    if (not use_numeric_tail) or is_already_valid_83:
         # Simple truncation without numeric tail (like Linux mount -o nonumtail)
-        base_name = name[:8].ljust(8)
-        ext_name = ext.ljust(3)
+        #base_name = name[:8].ljust(8)
+        #ext_name = ext.ljust(3)
+        base_name = ljust_mbcs_char(name, encode_name, 8)
+        ext_name = ljust_mbcs_char(ext, encode_name, 3)
+        # logger.info(f"{base_name} {ext_name}")
         return base_name + ext_name
 
     # Windows-style numeric tail generation

@@ -685,7 +685,7 @@ class FAT12Image:
         existing_83_names = get_existing_83_names_in_directory(self, parent_cluster)
         
         # Generate 8.3 name
-        short_name_83 = generate_83_name(filename, existing_83_names, use_numeric_tail)
+        short_name_83 = generate_83_name(filename, self.encode_name, existing_83_names, use_numeric_tail)
         short_name_bytes = short_name_83.encode(self.encode_name)[:DIR_SHORT_NAME_LEN]  # 11 bytes, no dot
         
         # Determine if we need LFN entries
@@ -699,7 +699,7 @@ class FAT12Image:
         lfn_entries = []
         if needs_lfn:
             lfn_entries = create_lfn_entries(filename, short_name_bytes)
-        
+
         # Calculate total entries needed
         total_entries_needed = len(lfn_entries) + 1  # LFN entries + short entry
         
@@ -728,6 +728,10 @@ class FAT12Image:
         entry[0:DIR_SHORT_NAME_LEN] = short_name_bytes
         entry[DIR_ATTR_OFFSET] = 0x20  # Archive attribute
         
+        # Handling 0xE5 lead byte.
+        if entry[0] == 0xE5:
+            entry[0] = 0x05
+
         # Set date/time (current)
         now = datetime.datetime.now()
         mod_dt = modification_dt if modification_dt is not None else now
