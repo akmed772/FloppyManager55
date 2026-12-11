@@ -18,6 +18,7 @@ import atexit
 from pathlib import Path
 from typing import Optional
 from datetime import datetime
+from functools import partial
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -46,6 +47,20 @@ from gui.clipboard_manager import ClipboardManager
 
 class FloppyManagerWindow(QMainWindow):
     """Main window for the floppy manager"""
+
+    CODEPAGES = {'cp437': "437 (English)",
+                'cp850': "850 (European Multilingual)",
+                'cp852': "852 (Slavic/Eastern European)",
+                'cp860': "860 (Portuguese)",
+                'cp862': "862 (Hebrew)",
+                'cp863': "863 (Canadian-French)",
+                'cp864': "864 (Arabic)",
+                'cp865': "865 (Nordic)",
+                'cp866': "866 (Russian)",
+                'cp932': "932 (Japanese)",
+                'gbk':   "936 (Simplified Chinese)",
+                'cp949': "949 (Korean EUC)",
+                'cp950': "950 (Traditional Chinese)"}
     
     def setup_logging(self):
         """Configure application-wide logging"""
@@ -69,6 +84,7 @@ class FloppyManagerWindow(QMainWindow):
         self.show_hidden_files = self.settings.value('show_hidden_files', True, type=bool)
         self.use_numeric_tail = self.settings.value('use_numeric_tail', False, type=bool)
         self.theme_mode = self.settings.value('theme_mode', 'light', type=str)
+        self.encoding = self.settings.value('encoding', 'cp437', type=str)
 
         self.setup_logging()
         self.logger.info("Application started")
@@ -102,12 +118,12 @@ class FloppyManagerWindow(QMainWindow):
 
         # Load image if provided or restore last image
         if image_path:
-            self.load_image(image_path)
+            self.load_image(image_path, self.encoding)
         else:
             # Try to restore last opened image
             last_image = self.settings.value('last_image_path', '')
             if last_image and Path(last_image).exists():
-                self.load_image(last_image)
+                self.load_image(last_image, self.encoding)
             else:
                 # No image loaded, show empty state
                 self.status_bar.showMessage("No image loaded. Create new or open existing image.")
@@ -555,6 +571,27 @@ class FloppyManagerWindow(QMainWindow):
 
         settings_menu.addSeparator()
 
+        # Encoding selection
+        settings_menu.addSeparator()
+        encoding_menu = settings_menu.addMenu("Encoding")
+
+        self.encoding_group = QActionGroup(self)
+        self.encoding_group.setExclusive(True)
+
+        encoding_actions = []
+        for key, value in self.CODEPAGES.items():
+            action = QAction(value, self)
+            action.setCheckable(True)
+            action.setActionGroup(self.encoding_group)
+            action.triggered.connect(
+                partial(self.change_encoding, key)
+            )
+            if self.encoding == key:
+                action.setChecked(True)
+            encoding_actions.append(action)
+            encoding_menu.addAction(action)
+
+        settings_menu.addSeparator() 
         reset_settings_action = QAction("Reset Settings to Default...", self)
         reset_settings_action.setToolTip("Reset all settings to their default values")
         reset_settings_action.triggered.connect(self.reset_settings)
@@ -600,6 +637,14 @@ class FloppyManagerWindow(QMainWindow):
         self.status_bar.showMessage(f"8.3 name generation: {mode_desc}")
         self.logger.info(f"Settings: Numeric tail set to {self.use_numeric_tail}")
 
+    def change_encoding(self, encoding):
+        self.logger.info(f"Encoding set to {encoding}")
+        self.encoding = encoding
+        last_image = self.settings.value('last_image_path', '')
+        self.settings.setValue('encoding', encoding)
+        if last_image and Path(last_image).exists():
+            self.load_image(last_image, encoding)
+    
     def change_theme(self, theme_mode):
         """Change the application theme"""
         self.theme_mode = theme_mode
@@ -680,6 +725,7 @@ class FloppyManagerWindow(QMainWindow):
         self.show_hidden_files = True
         self.use_numeric_tail = False
         self.theme_mode = 'light'
+        self.encoding = 'cp437'
         
         # Update UI to reflect defaults
         self.confirm_delete_action.setChecked(True)
@@ -727,7 +773,7 @@ class FloppyManagerWindow(QMainWindow):
             # Call the original keyPressEvent
             QTreeWidget.keyPressEvent(self.table, event)
 
-    def load_image(self, filepath: str):
+    def load_image(self, filepath: str, encode_name: str):
         """Load a floppy disk image"""
         # Clear any pending cut operation from previous image
         if self._cut_entries:
@@ -736,7 +782,7 @@ class FloppyManagerWindow(QMainWindow):
             QApplication.clipboard().clear()
         
         try:
-            self.image = FAT12Image(filepath)
+            self.image = FAT12Image(filepath, encode_name)
             self.image_path = filepath
             self.setWindowTitle(f"FloppyManager - {Path(filepath).name}")
 
@@ -1799,7 +1845,7 @@ class FloppyManagerWindow(QMainWindow):
             FAT12Image.create_empty_image(filename, selected_key, oem_name)
 
             # Load the new image
-            self.load_image(filename)
+            self.load_image(filename, self.encoding)
 
             QMessageBox.information(
                 self,
@@ -1931,7 +1977,7 @@ class FloppyManagerWindow(QMainWindow):
         )
 
         if filename:
-            self.load_image(filename)
+            self.load_image(filename, self.encoding)
 
     def close_image(self):
         """Close the currently open image"""

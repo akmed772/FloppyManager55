@@ -153,6 +153,7 @@ class DirectoryViewer(QDialog):
     def __init__(self, image: FAT12Image, parent=None):
         super().__init__(parent)
         self.image = image
+        self.name_enc = image.name_enc
         self.raw_entries = []  # Store raw directory entry data
         logger.debug("Opening Directory Viewer")
         self.setup_ui()
@@ -206,7 +207,7 @@ class DirectoryViewer(QDialog):
                 html += "</table>"
                 
             else:  # Short Entry
-                info = parse_raw_short_entry(entry_data)
+                info = parse_raw_short_entry(entry_data, self.name_enc)
                 
                 html += f"<b style='background-color: #a07c2c; color: white; padding: 3px 6px; display: block;'>"
                 html += f"Entry #{entry_idx}: Short Entry (8.3)</b>"

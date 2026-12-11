@@ -165,8 +165,9 @@ class FAT12Image:
         }
     }
 
-    def __init__(self, image_path: str):
+    def __init__(self, image_path: str, encode_name: str):
         self.image_path = image_path
+        self.encode_name = encode_name
         logger.debug(f"Initializing FAT12Image with {image_path}")
         self.load_boot_sector()
         
@@ -219,8 +220,8 @@ class FAT12Image:
                 self.reserved_ebpb = boot_sector[37]
                 self.boot_signature = boot_sector[38]
                 self.volume_id = struct.unpack('<I', boot_sector[39:43])[0]
-                self.volume_label = boot_sector[43:54].decode('ascii', errors='ignore').rstrip()
-                self.fs_type_label = boot_sector[54:62].decode('ascii', errors='ignore').rstrip()
+                self.volume_label = boot_sector[43:54].decode(self.encode_name, errors='ignore').rstrip()
+                self.fs_type_label = boot_sector[54:62].decode(self.encode_name, errors='ignore').rstrip()
             except struct.error as e:
                 logger.critical(f"Failed to parse boot sector: {e}")
                 nobootsector = 1
@@ -685,7 +686,7 @@ class FAT12Image:
         
         # Generate 8.3 name
         short_name_83 = generate_83_name(filename, existing_83_names, use_numeric_tail)
-        short_name_bytes = short_name_83.encode('ascii')[:DIR_SHORT_NAME_LEN]  # 11 bytes, no dot
+        short_name_bytes = short_name_83.encode(self.encode_name)[:DIR_SHORT_NAME_LEN]  # 11 bytes, no dot
         
         # Determine if we need LFN entries
         # Reconstruct what the short name looks like with a dot

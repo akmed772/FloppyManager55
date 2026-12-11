@@ -372,7 +372,7 @@ def parse_raw_lfn_entry(entry_data: bytes) -> dict:
     }
 
 
-def decode_raw_83_name(entry_data: bytes, errors: str = 'replace') -> str:
+def decode_raw_83_name(entry_data: bytes, encname: str, errors: str = 'replace') -> str:
     """
     Decode raw 11-byte 8.3 name, handling 0x05 lead byte.
 
@@ -386,10 +386,10 @@ def decode_raw_83_name(entry_data: bytes, errors: str = 'replace') -> str:
     raw = list(entry_data[0:DIR_SHORT_NAME_LEN])
     if raw[0] == 0x05:
         raw[0] = 0xE5
-    return bytes(raw).decode('ascii', errors=errors)
+    return bytes(raw).decode(encname, errors=errors)
 
 
-def parse_raw_short_entry(entry_data: bytes) -> dict:
+def parse_raw_short_entry(entry_data: bytes, encname: str) -> dict:
     """
     Parse a raw 32-byte short (8.3) entry into a dictionary of fields.
 
@@ -400,7 +400,7 @@ def parse_raw_short_entry(entry_data: bytes) -> dict:
         Dictionary containing parsed fields (name, attr, size, clusters, timestamps).
     """
     # Use decode_raw_83_name to handle 0x05 fix, use 'replace' for display
-    name = decode_raw_83_name(entry_data, errors='replace')
+    name = decode_raw_83_name(entry_data, encname, errors='replace')
     attributes = entry_data[DIR_ATTR_OFFSET]
     reserved = entry_data[12]
     creation_time_tenth = entry_data[DIR_CRT_TIME_TENTH_OFFSET]
@@ -468,7 +468,7 @@ def decode_lfn_text(entry_data: bytes) -> Optional[str]:
         return None
 
 
-def decode_short_name(entry_data: bytes) -> Tuple[str, str]:
+def decode_short_name(entry_data: bytes, encname: str) -> Tuple[str, str]:
     """
     Decode 8.3 filename from entry data, handling 0x05 lead byte.
 
@@ -481,8 +481,8 @@ def decode_short_name(entry_data: bytes) -> Tuple[str, str]:
     raw_name = list(entry_data[0:8])
     if raw_name[0] == 0x05:
         raw_name[0] = 0xE5
-    name = bytes(raw_name).decode('ascii', errors='ignore').strip()
-    ext = entry_data[8:11].decode('ascii', errors='ignore').strip()
+    name = bytes(raw_name).decode(encname, errors='ignore').strip()
+    ext = entry_data[8:11].decode(encname, errors='ignore').strip()
     return name, ext
 
 

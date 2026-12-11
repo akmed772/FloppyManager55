@@ -156,13 +156,13 @@ def read_directory(fs, cluster: int = None) -> List[dict]:
             continue
             
         # This is a regular 8.3 entry
-        name, ext = decode_short_name(entry_data)
+        name, ext = decode_short_name(entry_data, fs.encode_name)
             
         if name and name[0] not in ('\x00',):
             short_name_83 = f"{name}.{ext}" if ext else name
                 
             # Store raw 11-byte name for robust collision detection
-            raw_short_name = decode_raw_83_name(entry_data)
+            raw_short_name = decode_raw_83_name(entry_data, fs.encode_name)
                 
             # Check if we have a valid LFN for this entry
             long_name = None
@@ -264,7 +264,7 @@ def get_existing_83_names_in_directory(fs, cluster: int = None) -> List[str]:
         attr = entry_data[DIR_ATTR_OFFSET]
         if attr == 0x0F or (attr & 0x08):
             continue
-        names.append(decode_raw_83_name(entry_data).upper())
+        names.append(decode_raw_83_name(entry_data, fs.encode_name).upper())
     return names
 
 def read_raw_directory_entries(fs):
@@ -604,7 +604,7 @@ def create_directory(fs, dir_name: str, parent_cluster: int = None, use_numeric_
 
     existing_names = get_existing_83_names_in_directory(fs, parent_cluster)
     short_name_83 = generate_83_name(dir_name, existing_names, use_numeric_tail)
-    short_name_bytes = short_name_83.encode('ascii')[:DIR_SHORT_NAME_LEN]
+    short_name_bytes = short_name_83.encode(fs.encode_name)[:DIR_SHORT_NAME_LEN]
     
     short_with_dot = format_83_name(short_name_83)
     needs_lfn = dir_name != short_with_dot
@@ -788,7 +788,7 @@ def rename_entry(fs, entry: dict, new_name: str, use_numeric_tail: bool = False)
     with open(fs.image_path, 'rb') as f:
         f.seek(get_entry_offset(fs, parent_cluster, entry['index']))
         current_raw = f.read(DIR_SHORT_NAME_LEN)
-        current_name_11 = decode_raw_83_name(current_raw).upper()
+        current_name_11 = decode_raw_83_name(current_raw, fs.encode_name).upper()
 
     if current_name_11 in existing_names:
         existing_names.remove(current_name_11)
@@ -797,7 +797,7 @@ def rename_entry(fs, entry: dict, new_name: str, use_numeric_tail: bool = False)
     short_name_11 = generate_83_name(new_name, existing_names, use_numeric_tail)
     
     try:
-        raw_short_name = short_name_11.encode('ascii')[:DIR_SHORT_NAME_LEN]
+        raw_short_name = short_name_11.encode(fs.encode_name)[:DIR_SHORT_NAME_LEN]
     except UnicodeEncodeError:
         raw_short_name = short_name_11.encode('ascii', 'ignore').ljust(DIR_SHORT_NAME_LEN, b' ')[:DIR_SHORT_NAME_LEN]
 
